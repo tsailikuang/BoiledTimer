@@ -44,7 +44,7 @@ select{background:var(--in);border:1px solid var(--bd);border-radius:8px;padding
 <div class="mut" id="tot" style="margin-top:8px"></div></div>
 <div class="card">
 <div class="row"><input id="tname" placeholder="範本名稱" style="flex:1;min-width:0;background:var(--in);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:9px;font-size:16px"><button class="sec" id="savetpl" style="flex:none">💾 存成範本</button></div><div class="mut" id="msg" style="margin-bottom:8px"></div>
-<div class="mut" style="margin-bottom:8px">每一段可分別設定「時間到後」與鈴聲。最後一段一定要按停止。</div>
+<div class="mut" style="margin-bottom:8px">每一段可分別設定「時間到後」與鈴聲。最後一段若選「按停止才下一段」要按停止；若選「時間到自動下一段」，響鈴到設定秒數後會自動停止並結束。</div>
 <div class="mut">提醒：請關閉手機側邊靜音鍵；計時時請保持此頁在前景，螢幕會自動保持常亮。iPhone 網頁不支援震動。</div></div>
 <div class="card"><div class="set"><b>鈴聲庫</b><button class="sec" id="fadd" style="flex:none;padding:8px 12px">＋ 加入音檔</button></div><input type="file" id="file" accept="audio/*,.m4a,.m4r,.mp3,.aac,.wav,.caf" multiple hidden><div id="lib" class="mut"></div><div class="mut" style="margin-top:6px">可一次多選。加入後，在每一段的鈴聲選單裡選「♪」開頭的音檔。</div></div>
 <button class="big" id="go">開始計時</button></div><div id="p2" hidden>
@@ -89,7 +89,7 @@ $("#list").onclick=e=>{const tr=e.target.dataset.try;if(tr!=null){ac();stopFs();
 $("#add").onclick=()=>{S.segs.push({n:"第"+(S.segs.length+1)+"段",m:1,s:0,o:"auto",k:"bell",r:3});save();renderSetup()};
 
 
-let dest,A,fs=null,tok=0,busy=false;let LIB=[],BUF={},DB;
+let dest,A,fs=null,fsg=null,tok=0,busy=false;let LIB=[],BUF={},DB;
 const idb=()=>DB||(DB=new Promise((ok,no)=>{const r=indexedDB.open("kt",1);r.onupgradeneeded=()=>r.result.createObjectStore("snd",{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}));
 const tx=(m,f)=>idb().then(d=>new Promise((ok,no)=>{const t=d.transaction("snd",m),q=f(t.objectStore("snd"));t.oncomplete=()=>ok(q&&q.result);t.onerror=()=>no(t.error)}));
 function loadLib(){tx("readonly",s=>s.getAll()).then(a=>{LIB=(a||[]).map(x=>({id:x.id,name:x.name}));renderLib();renderSetup();renderAl()}).catch(()=>{})}
@@ -98,8 +98,8 @@ $("#lib").onclick=e=>{const d=e.target.dataset;if(d.lp){ac();stopFs();play("f:"+
 $("#fadd").onclick=()=>$("#file").click();
 $("#file").onchange=async e=>{const fl=[...e.target.files];let n=0;for(const f of fl){try{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);const buf=await f.arrayBuffer();const name=f.name.replace(/\.[^.]+$/,"");await tx("readwrite",s=>s.put({id,name,buf}));n++}catch(er){toast("無法加入："+f.name)}}e.target.value="";await loadLib();if(n)toast("已加入 "+n+" 個音檔")};
 function getBuf(id){return BUF[id]?Promise.resolve(BUF[id]):tx("readonly",s=>s.get(id)).then(r=>r&&ctx.decodeAudioData(r.buf.slice(0))).then(b=>{if(b)BUF[id]=b;return b})}
-function playF(id){if(fs||busy)return;busy=true;const t=tok;getBuf(id).then(b=>{busy=false;if(t!==tok)return;if(!b){play("bell");return}const s=ctx.createBufferSource();s.buffer=b;s.connect(A&&!A.paused?dest:ctx.destination);s.onended=()=>{if(fs===s)fs=null};fs=s;s.start()}).catch(()=>{busy=false;toast("這個音檔無法播放，已改用內建鈴聲");play("bell")})}
-function stopFs(){tok++;busy=false;try{fs&&fs.stop()}catch(e){}fs=null}
+function playF(id){if(fs||busy)return;busy=true;const t=tok;getBuf(id).then(b=>{busy=false;if(t!==tok)return;if(!b){play("bell");return}const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=b;s.connect(g);g.connect(A&&!A.paused?dest:ctx.destination);s.onended=()=>{if(fs===s){fs=null;fsg=null}try{s.disconnect();g.disconnect()}catch(e){}};fs=s;fsg=g;s.start()}).catch(()=>{busy=false;toast("這個音檔無法播放，已改用內建鈴聲");play("bell")})}
+function stopFs(){tok++;busy=false;const s=fs,g=fsg;fs=null;fsg=null;if(!s)return;try{const t=ctx.currentTime;g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(g.gain.value,t);g.gain.linearRampToValueAtTime(0,t+.12);s.onended=()=>{try{s.disconnect();g.disconnect()}catch(e){}};s.stop(t+.15)}catch(e){try{s.stop()}catch(_){}try{s.disconnect()}catch(_){}}}
 function ac(){if(!ctx){ctx=new(window.AudioContext||window.webkitAudioContext)();dest=ctx.createMediaStreamDestination();A=new Audio();A.srcObject=dest.stream;A.setAttribute("playsinline","")}ctx.resume();A.play().catch(()=>{})}
 
 function tone(f,t,d,ty="sine",v=.4){const o=ctx.createOscillator(),g=ctx.createGain();o.type=ty;o.frequency.value=f;o.connect(g);g.connect(A&&!A.paused?dest:ctx.destination);const n=ctx.currentTime+t;g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(v,n+.02);g.gain.exponentialRampToValueAtTime(.001,n+d);o.start(n);o.stop(n+d+.05)}
@@ -122,7 +122,7 @@ function begin(i){clearInterval(R.t);clearInterval(R.a);R.i=i;R.len=dur(R.segs[i
  $("#b1").hidden=false;$("#b2").hidden=true;$("#t").classList.remove("ring");$("#pz").textContent="暫停";
  R.t=setInterval(tick,250);tick()}
 function tick(){if(!R)return;
- if(R.ring){if(R.segs[R.i].o=="auto"&&R.i<R.segs.length-1&&Date.now()-R.ringAt>Math.max(1,R.segs[R.i].r||3)*1000)next();return}
+ if(R.ring){if(R.segs[R.i].o=="auto"&&Date.now()-R.ringAt>Math.max(1,R.segs[R.i].r||3)*1000)next();return}
  if(R.pz)return;
  const left=R.end-Date.now();if(left<=0){ring();return}draw(left)}
 function draw(left){const s=Math.ceil(left/1000);$("#t").textContent=fmt(s);$("#bar i").style.width=(100*(1-left/1000/R.len))+"%"}
