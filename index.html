@@ -33,7 +33,7 @@ select{background:var(--in);border:1px solid var(--bd);border-radius:8px;padding
 #bar i{display:block;height:100%;width:0;background:var(--ac)}
 .btns{display:flex;gap:10px;margin-top:12px}
 .ring{animation:p 1s infinite}@keyframes p{50%{opacity:.5}}
-.chip.on,.sec.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.chip.on,.sec.on{background:var(--ac);color:#fff;border-color:var(--ac)}.chip.on .mut{color:#fff;opacity:.85}#tpl .chip:active{background:var(--ac);color:#fff}
 [hidden]{display:none!important}
 </style></head><body><div class="w">
 <div id="setup">
@@ -78,9 +78,10 @@ function renderSetup(){
 }
 function total(){$("#tot").textContent="共 "+S.segs.length+" 段，總時間 "+fmt(S.segs.reduce((a,g)=>a+dur(g),0));alSum()}
 const cp=a=>a.map(g=>({n:g.n,m:g.m,s:g.s,o:g.o||"auto",k:g.k||"bell",r:g.r||3}));
-function renderTpl(){$("#tpl").innerHTML=Object.keys(TPL).filter(k=>!S.hid.includes(k)).map(k=>`<span class="chip" data-t="${esc(k)}">${esc(k)} <span data-td="${esc(k)}" class="mut">${pend==="t:"+k?"再點一次刪除":"✕"}</span></span>`).join("")+Object.keys(S.tpls).map(k=>`<span class="chip" data-u="${esc(k)}">${esc(k)} <span data-ud="${esc(k)}" class="mut">${pend===k?"再點一次刪除":"✕"}</span></span>`).join("")+(S.hid.length?`<button class="chip" data-rs="1">還原內建範本</button>`:"")}
+function hlTpl(){const n=$("#tname").value.trim();document.querySelectorAll("#tpl .chip[data-t],#tpl .chip[data-u]").forEach(c=>c.classList.toggle("on",n!==""&&(c.dataset.t||c.dataset.u)===n))}
+function renderTpl(){$("#tpl").innerHTML=Object.keys(TPL).filter(k=>!S.hid.includes(k)).map(k=>`<span class="chip" data-t="${esc(k)}">${esc(k)} <span data-td="${esc(k)}" class="mut">${pend==="t:"+k?"再點一次刪除":"✕"}</span></span>`).join("")+Object.keys(S.tpls).map(k=>`<span class="chip" data-u="${esc(k)}">${esc(k)} <span data-ud="${esc(k)}" class="mut">${pend===k?"再點一次刪除":"✕"}</span></span>`).join("")+(S.hid.length?`<button class="chip" data-rs="1">還原內建範本</button>`:"");hlTpl()}
 $("#savetpl").onclick=()=>{const n=$("#tname").value.trim();if(!n){toast("請先輸入範本名稱");return}const had=!!S.tpls[n];if(TPL[n]&&!S.hid.includes(n))S.hid.push(n);S.tpls[n]=cp(S.segs);save();renderTpl();updBtn();toast(had||TPL[n]?"已更新範本「"+n+"」":"已儲存範本「"+n+"」")};
-function updBtn(){$("#savetpl").textContent=S.tpls[$("#tname").value.trim()]?"💾 更新範本":"💾 存成範本"}
+function updBtn(){hlTpl();$("#savetpl").textContent=S.tpls[$("#tname").value.trim()]?"💾 更新範本":"💾 存成範本"}
 $("#tname").oninput=updBtn;
 let pend=null,tm;function toast(t){$("#msg").textContent=t;clearTimeout(tm);tm=setTimeout(()=>$("#msg").textContent="",3000)}
 $("#tpl").onclick=e=>{const d=e.target.dataset;if(d.td){if(pend==="t:"+d.td){S.hid.push(d.td);pend=null;save()}else pend="t:"+d.td;renderTpl();return}if(d.rs){S.hid=[];save();renderTpl();return}if(d.t){S.segs=cp(TPL[d.t].map(a=>({n:a[0],m:a[1],s:a[2]})));$("#tname").value=d.t}else if(d.u){S.segs=cp(S.tpls[d.u]);$("#tname").value=d.u}else if(d.ud){if(pend===d.ud){delete S.tpls[d.ud];pend=null;save()}else pend=d.ud;renderTpl();updBtn();return}else return;save();renderSetup();updBtn();toast("已載入「"+$("#tname").value+"」，修改後按上方「更新範本」存回")};
